@@ -37,3 +37,8 @@ class AITestRequest(BaseModel):
         default='Return a JSON object with keys "status" ("ok") and "summary" ("ApplyMate local AI ready").'
     )
     model: str | None = None
+
+
+class GitHubIngestRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=100)
+    max_repos: int = Field(default=8, ge=1, le=30)

@@ -175,6 +175,162 @@ def delete_fact(fact_id: str, db_path: Path = DB_PATH) -> bool:
         return cur.rowcount > 0
 
 
+def save_document(
+    *,
+    doc_type: str,
+    name: str,
+    source_ref: str,
+    raw_text: str,
+    metadata: dict[str, Any] | None = None,
+    db_path: Path = DB_PATH,
+) -> dict[str, Any]:
+    doc_id = f"doc_{uuid.uuid4().hex[:12]}"
+    now = utc_now()
+    with get_conn(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO documents (id, doc_type, name, source_ref, raw_text, metadata_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (doc_id, doc_type, name, source_ref, raw_text, json.dumps(metadata or {}), now),
+        )
+        row = conn.execute(
+            "SELECT id, doc_type, name, source_ref, metadata_json, created_at FROM documents WHERE id = ?",
+            (doc_id,),
+        ).fetchone()
+    return {
+        "id": row["id"],
+        "doc_type": row["doc_type"],
+        "name": row["name"],
+        "source_ref": row["source_ref"],
+        "metadata": json.loads(row["metadata_json"] or "{}"),
+        "created_at": row["created_at"],
+    }
+
+
+def list_documents(doc_type: str | None = None, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    with get_conn(db_path) as conn:
+        if doc_type:
+            rows = conn.execute(
+                "SELECT id, doc_type, name, source_ref, metadata_json, created_at FROM documents WHERE doc_type = ? ORDER BY created_at DESC",
+                (doc_type,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, doc_type, name, source_ref, metadata_json, created_at FROM documents ORDER BY created_at DESC"
+            ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "doc_type": r["doc_type"],
+            "name": r["name"],
+            "source_ref": r["source_ref"],
+            "metadata": json.loads(r["metadata_json"] or "{}"),
+            "created_at": r["created_at"],
+        }
+        for r in rows
+    ]
+
+
+def upsert_github_repo(
+    *,
+    username: str,
+    repo_name: str,
+    full_name: str,
+    description: str,
+    html_url: str,
+    language: str,
+    languages: dict[str, int],
+    topics: list[str],
+    readme_summary: str,
+    stars: int,
+    is_fork: bool,
+    db_path: Path = DB_PATH,
+) -> dict[str, Any]:
+    repo_id = f"repo_{uuid.uuid4().hex[:12]}"
+    now = utc_now()
+    with get_conn(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO github_repos (
+                id, username, repo_name, full_name, description, html_url,
+                language, languages_json, topics_json, readme_summary, stars, is_fork, indexed_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(full_name) DO UPDATE SET
+                description = excluded.description,
+                html_url = excluded.html_url,
+                language = excluded.language,
+                languages_json = excluded.languages_json,
+                topics_json = excluded.topics_json,
+                readme_summary = excluded.readme_summary,
+                stars = excluded.stars,
+                is_fork = excluded.is_fork,
+                indexed_at = excluded.indexed_at
+            """,
+            (
+                repo_id,
+                username,
+                repo_name,
+                full_name,
+                description,
+                html_url,
+                language,
+                json.dumps(languages),
+                json.dumps(topics),
+                readme_summary,
+                stars,
+                int(is_fork),
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM github_repos WHERE full_name = ?", (full_name,)).fetchone()
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "repo_name": row["repo_name"],
+        "full_name": row["full_name"],
+        "description": row["description"],
+        "html_url": row["html_url"],
+        "language": row["language"],
+        "languages": json.loads(row["languages_json"] or "{}"),
+        "topics": json.loads(row["topics_json"] or "[]"),
+        "readme_summary": row["readme_summary"],
+        "stars": row["stars"],
+        "is_fork": bool(row["is_fork"]),
+        "indexed_at": row["indexed_at"],
+    }
+
+
+def list_github_repos(username: str | None = None, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    with get_conn(db_path) as conn:
+        if username:
+            rows = conn.execute(
+                "SELECT * FROM github_repos WHERE lower(username) = lower(?) ORDER BY stars DESC, indexed_at DESC",
+                (username,),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM github_repos ORDER BY stars DESC, indexed_at DESC").fetchall()
+    return [
+        {
+            "id": r["id"],
+            "username": r["username"],
+            "repo_name": r["repo_name"],
+            "full_name": r["full_name"],
+            "description": r["description"],
+            "html_url": r["html_url"],
+            "language": r["language"],
+            "languages": json.loads(r["languages_json"] or "{}"),
+            "topics": json.loads(r["topics_json"] or "[]"),
+            "readme_summary": r["readme_summary"],
+            "stars": r["stars"],
+            "is_fork": bool(r["is_fork"]),
+            "indexed_at": r["indexed_at"],
+        }
+        for r in rows
+    ]
+
+
 def get_kb_stats(db_path: Path = DB_PATH) -> dict[str, int]:
     with get_conn(db_path) as conn:
         facts_total = conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]

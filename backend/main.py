@@ -1,7 +1,7 @@
 """ApplyMate 2.0 Local FastAPI Backend."""
 
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import (
@@ -18,12 +18,16 @@ from .db import (
     export_kb,
     get_kb_stats,
     init_db,
+    list_documents,
     list_facts,
+    list_github_repos,
     reset_kb,
     update_fact,
 )
-from .models import AITestRequest, FactCreate, FactUpdate
+from .github_ingestor import ingest_github_profile
+from .models import AITestRequest, FactCreate, FactUpdate, GitHubIngestRequest
 from .ollama_client import OllamaError, check_ollama_health, generate_json
+from .resume_ingestor import ingest_resume_pdf
 from .security import get_or_create_token, verify_token
 
 
@@ -154,3 +158,36 @@ async def ai_smoke_test(payload: AITestRequest):
         return {"ok": True, "model": model, "response": result}
     except OllamaError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/ingest/resume", dependencies=[Depends(verify_token)], status_code=201)
+async def ingest_resume_endpoint(file: UploadFile = File(...)):
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF resume files are supported.")
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="PDF file exceeds 10 MB limit.")
+    try:
+        return await ingest_resume_pdf(filename=file.filename, pdf_bytes=pdf_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/documents", dependencies=[Depends(verify_token)])
+async def get_documents(doc_type: str | None = Query(default=None)):
+    return {"documents": list_documents(doc_type=doc_type)}
+
+
+@app.post("/api/ingest/github", dependencies=[Depends(verify_token)])
+async def ingest_github_endpoint(payload: GitHubIngestRequest):
+    try:
+        return await ingest_github_profile(payload.username, max_repos=payload.max_repos)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
+@app.get("/api/github/repos", dependencies=[Depends(verify_token)])
+async def get_github_repos(username: str | None = Query(default=None)):
+    return {"repos": list_github_repos(username=username)}
