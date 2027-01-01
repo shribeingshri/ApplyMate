@@ -106,10 +106,22 @@ def create_fact(
     confidence: float = 1.0,
     db_path: Path = DB_PATH,
 ) -> dict[str, Any]:
-    fact_id = f"fact_{uuid.uuid4().hex[:12]}"
     now = utc_now()
     structured_json = json.dumps(structured_data or {})
     with get_conn(db_path) as conn:
+        # Prevent exact duplicate facts from repeated ingestion/submissions
+        dup = conn.execute(
+            """
+            SELECT * FROM facts
+            WHERE category = ? AND lower(trim(title)) = lower(trim(?)) AND lower(trim(content)) = lower(trim(?))
+            LIMIT 1
+            """,
+            (category, title, content),
+        ).fetchone()
+        if dup:
+            return row_to_fact(dup)
+
+        fact_id = f"fact_{uuid.uuid4().hex[:12]}"
         conn.execute(
             """
             INSERT INTO facts (id, category, title, content, structured_json, source, verified, confidence, created_at, updated_at)
@@ -173,6 +185,48 @@ def delete_fact(fact_id: str, db_path: Path = DB_PATH) -> bool:
     with get_conn(db_path) as conn:
         cur = conn.execute("DELETE FROM facts WHERE id = ?", (fact_id,))
         return cur.rowcount > 0
+
+
+def bulk_verify_facts(fact_ids: list[str], db_path: Path = DB_PATH) -> int:
+    if not fact_ids:
+        return 0
+    now = utc_now()
+    placeholders = ",".join("?" for _ in fact_ids)
+    with get_conn(db_path) as conn:
+        cur = conn.execute(
+            f"UPDATE facts SET verified = 1, updated_at = ? WHERE id IN ({placeholders})",
+            [now, *fact_ids],
+        )
+        conn.execute(
+            f"UPDATE chunks SET verified = 1 WHERE fact_id IN ({placeholders})",
+            fact_ids,
+        )
+        return cur.rowcount
+
+
+def delete_document_and_facts(
+    doc_id: str,
+    *,
+    delete_facts: bool = True,
+    db_path: Path = DB_PATH,
+) -> dict[str, Any] | None:
+    with get_conn(db_path) as conn:
+        doc = conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
+        if not doc:
+            return None
+        source_ref = doc["source_ref"]
+        deleted_facts = 0
+        if delete_facts and source_ref:
+            # Remove chunks tied to facts from this source, then facts, then document
+            conn.execute(
+                "DELETE FROM chunks WHERE fact_id IN (SELECT id FROM facts WHERE source = ?)",
+                (source_ref,),
+            )
+            cur_f = conn.execute("DELETE FROM facts WHERE source = ?", (source_ref,))
+            deleted_facts = cur_f.rowcount
+        conn.execute("DELETE FROM chunks WHERE document_id = ?", (doc_id,))
+        conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+        return {"deleted": True, "id": doc_id, "source_ref": source_ref, "deleted_facts": deleted_facts}
 
 
 def save_document(

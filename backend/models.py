@@ -65,3 +65,7 @@ class ApplicationIntelligenceRequest(BaseModel):
     job_description: str = Field(default="")
     fields: list[ApplicationFieldInput] = Field(default_factory=list)
     questions: list[str] = Field(default_factory=list)
+
+
+class BulkVerifyRequest(BaseModel):
+    fact_ids: list[str] = Field(default_factory=list, min_length=1, max_length=200)

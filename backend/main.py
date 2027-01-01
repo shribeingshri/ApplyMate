@@ -13,7 +13,9 @@ from .config import (
     PRIMARY_LLM_MODEL,
 )
 from .db import (
+    bulk_verify_facts,
     create_fact,
+    delete_document_and_facts,
     delete_fact,
     export_kb,
     get_kb_stats,
@@ -28,6 +30,7 @@ from .github_ingestor import ingest_github_profile
 from .models import (
     AITestRequest,
     ApplicationIntelligenceRequest,
+    BulkVerifyRequest,
     FactCreate,
     FactUpdate,
     GitHubIngestRequest,
@@ -151,6 +154,12 @@ async def kb_delete_fact(fact_id: str):
     return {"deleted": True, "id": fact_id}
 
 
+@app.post("/api/kb/facts/bulk-verify", dependencies=[Depends(verify_token)])
+async def kb_bulk_verify(payload: BulkVerifyRequest):
+    updated_count = bulk_verify_facts(payload.fact_ids)
+    return {"verified_count": updated_count}
+
+
 @app.get("/api/kb/export", dependencies=[Depends(verify_token)])
 async def kb_export():
     return export_kb()
@@ -191,6 +200,14 @@ async def ingest_resume_endpoint(file: UploadFile = File(...)):
 @app.get("/api/documents", dependencies=[Depends(verify_token)])
 async def get_documents(doc_type: str | None = Query(default=None)):
     return {"documents": list_documents(doc_type=doc_type)}
+
+
+@app.delete("/api/documents/{doc_id}", dependencies=[Depends(verify_token)])
+async def delete_document_endpoint(doc_id: str, delete_facts: bool = Query(default=True)):
+    res = delete_document_and_facts(doc_id, delete_facts=delete_facts)
+    if not res:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return res
 
 
 @app.post("/api/ingest/github", dependencies=[Depends(verify_token)])

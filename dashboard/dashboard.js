@@ -15,9 +15,11 @@ import { renderResumesSection } from './sections/resumes.js';
 import { renderTrackerSection } from './sections/tracker.js';
 import { renderSettingsSection } from './sections/settings.js';
 import { renderPrivacySection } from './sections/privacy.js';
+import { renderAiKbSection } from './sections/ai-kb.js';
 
 const SECTION_TITLES = {
   overview: 'Overview',
+  'ai-kb': 'AI & Knowledge Base',
   personal: 'Personal Information',
   education: 'Education',
   experience: 'Professional Experience',
@@ -126,6 +128,9 @@ function renderSection(section) {
   switch (currentSection) {
     case 'overview':
       renderOverview(container, appData, switchSection);
+      break;
+    case 'ai-kb':
+      renderAiKbSection(container, ctx);
       break;
     case 'personal':
       renderPersonalSection(container, ctx);

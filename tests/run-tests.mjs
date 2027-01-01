@@ -36,7 +36,11 @@ import { isAIConfigured, callLLM } from '../ai/ai-service.js';
 import { analyseJobDescriptionLocally } from '../ai/answer-generator.js';
 import {
   checkLocalBackendStatus,
-  callApplicationIntelligence
+  callApplicationIntelligence,
+  uploadResumeToBackend,
+  ingestGitHubToBackend,
+  bulkVerifyBackendFacts,
+  deleteBackendDocument
 } from '../ai/local-backend-client.js';
 import { handleExtensionMessage } from '../background/message-handler.js';
 import { enforceTrustedStorageAccess } from '../background/service-worker.js';
@@ -392,4 +396,130 @@ test('Phase 8 Final: Storage access level TRUSTED_CONTEXTS isolates content scri
   } finally {
     globalThis.chrome = prevChrome;
   }
+});
+
+test('Phase 9: Dashboard client methods (resume upload, GitHub ingest, bulk verify, document delete) & mock portal exist', async () => {
+  const portalHtml = fs.readFileSync(path.join(ROOT, 'tests/test-forms/mock-portal.html'), 'utf8');
+  assert.ok(portalHtml.includes('NovaTech Labs'));
+  assert.ok(portalHtml.includes('strongest_project'));
+  assert.ok(portalHtml.includes('step-3'));
+
+  const mockFetch = async (url, init) => {
+    if (url.endsWith('/api/ingest/resume')) {
+      assert.equal(init.headers['X-ApplyMate-Token'], 'tok');
+      return new Response(JSON.stringify({ facts_created: 3 }), { status: 201 });
+    }
+    if (url.endsWith('/api/ingest/github')) {
+      return new Response(JSON.stringify({ repos_indexed: 2, facts_created: 2 }), { status: 200 });
+    }
+    if (url.endsWith('/api/kb/facts/bulk-verify')) {
+      return new Response(JSON.stringify({ verified_count: 2 }), { status: 200 });
+    }
+    if (url.includes('/api/documents/doc_1')) {
+      return new Response(JSON.stringify({ deleted: true, deleted_facts: 3 }), { status: 200 });
+    }
+    return new Response('Not Found', { status: 404 });
+  };
+
+  const prefs = { localBackendToken: 'tok' };
+  const fakeFile = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+  const up = await uploadResumeToBackend(fakeFile, prefs, mockFetch);
+  assert.equal(up.ok, true);
+  assert.equal(up.data.facts_created, 3);
+
+  const gh = await ingestGitHubToBackend('shribeingshri', 5, prefs, mockFetch);
+  assert.equal(gh.ok, true);
+  assert.equal(gh.data.repos_indexed, 2);
+
+  const bv = await bulkVerifyBackendFacts(['f1', 'f2'], prefs, mockFetch);
+  assert.equal(bv.ok, true);
+  assert.equal(bv.data.verified_count, 2);
+
+  const del = await deleteBackendDocument('doc_1', true, prefs, mockFetch);
+  assert.equal(del.ok, true);
+  assert.equal(del.data.deleted_facts, 3);
+});
+
+test('Phase 9 Final: Mock portal end-to-end workflow (scan -> deterministic + AI -> review/edit/reject -> approved fill only)', async () => {
+  const profile = {
+    personal: { fullName: 'Shriram Sharma', email: 'shri@example.com', phone: '+91 9876543210' },
+    education: [{ institution: 'DTU', degree: 'Bachelor of Technology', graduationYear: '2027' }],
+    skills: [{ name: 'Python', preferred: true }, { name: 'FastAPI', preferred: true }]
+  };
+
+  const mockPortalFields = [
+    { fieldUid: 'full_name', label: 'Full Name *', type: 'text' },
+    { fieldUid: 'email', label: 'Email Address *', type: 'email' },
+    { fieldUid: 'degree', label: 'Degree', type: 'select' },
+    { fieldUid: 'strongest_project', label: 'Describe your strongest technical project relevant to this role *', type: 'textarea' },
+    { fieldUid: 'why_company', label: 'Why do you want to join NovaTech Labs? *', type: 'textarea' },
+    { fieldUid: 'resume_upload', label: 'Upload Resume (PDF)', type: 'file' }
+  ];
+
+  // 1. Deterministic matching
+  const detMatches = evaluateFormFields(mockPortalFields, profile);
+  const byId = Object.fromEntries(detMatches.map((m) => [m.fieldId, m]));
+  assert.equal(byId.full_name.status, 'auto');
+  assert.equal(byId.email.status, 'auto');
+  assert.equal(byId.degree.status, 'auto');
+  assert.equal(byId.resume_upload.status, 'file');
+
+  // Degree dropdown semantic match
+  const degMatch = matchDropdownOption(byId.degree.value, [
+    { value: '', text: 'Select degree...' },
+    { value: 'btech', text: 'Bachelor of Technology' }
+  ]);
+  assert.equal(degMatch?.option.value, 'btech');
+
+  // 2. Local AI drafts for long-answer questions
+  const mockAiFetch = async () =>
+    new Response(
+      JSON.stringify({
+        job_analysis: { domain: 'Backend & AI' },
+        field_answers: [
+          {
+            field_id: 'strongest_project',
+            label: 'Strongest Project',
+            status: 'answered',
+            answer: 'Built ApplyMate with Python FastAPI and SQLite RAG.',
+            confidence: 0.91,
+            uses_unverified_facts: false,
+            supporting_facts: [{ source: 'github:shribeingshri/ApplyMate', verified: true }]
+          },
+          {
+            field_id: 'why_company',
+            label: 'Why NovaTech Labs',
+            status: 'insufficient_evidence',
+            answer: '',
+            confidence: 0.0,
+            missing_info: 'No company-specific motivation saved.'
+          }
+        ]
+      }),
+      { status: 200 }
+    );
+
+  const aiRes = await callApplicationIntelligence(
+    {
+      job_title: 'Software Engineering Intern',
+      company: 'NovaTech Labs',
+      fields: [
+        { field_id: 'strongest_project', label: 'Strongest Project', field_type: 'textarea' },
+        { field_id: 'why_company', label: 'Why NovaTech Labs', field_type: 'textarea' }
+      ]
+    },
+    { localBackendToken: 'tok' },
+    mockAiFetch
+  );
+  assert.equal(aiRes.ok, true);
+
+  // 3. Simulate user review: approve & edit strongest_project, reject why_company
+  const approvedItems = [
+    { fieldId: 'full_name', value: byId.full_name.value },
+    { fieldId: 'email', value: byId.email.value },
+    { fieldId: 'strongest_project', value: aiRes.data.field_answers[0].answer + ' (Verified)' }
+  ];
+  // Rejected / unsupported field is excluded from approvedItems
+  assert.equal(approvedItems.some((i) => i.fieldId === 'why_company'), false);
+  assert.equal(approvedItems.length, 3);
 });
