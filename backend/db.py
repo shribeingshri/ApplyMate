@@ -331,6 +331,79 @@ def list_github_repos(username: str | None = None, db_path: Path = DB_PATH) -> l
     ]
 
 
+def upsert_fact_chunk(
+    *,
+    fact_id: str,
+    chunk_text: str,
+    embedding_blob: bytes | None,
+    embedding_dim: int,
+    source: str,
+    verified: bool,
+    db_path: Path = DB_PATH,
+) -> str:
+    """Replace any existing chunk for a fact_id with updated text and embedding."""
+    chunk_id = f"chk_{uuid.uuid4().hex[:12]}"
+    now = utc_now()
+    with get_conn(db_path) as conn:
+        conn.execute("DELETE FROM chunks WHERE fact_id = ?", (fact_id,))
+        conn.execute(
+            """
+            INSERT INTO chunks (id, document_id, fact_id, chunk_text, embedding_blob, embedding_dim, source, verified, created_at)
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (chunk_id, fact_id, chunk_text, embedding_blob, embedding_dim, source, int(verified), now),
+        )
+    return chunk_id
+
+
+def delete_fact_chunks(fact_id: str, db_path: Path = DB_PATH) -> int:
+    with get_conn(db_path) as conn:
+        cur = conn.execute("DELETE FROM chunks WHERE fact_id = ?", (fact_id,))
+        return cur.rowcount
+
+
+def list_chunks(
+    *,
+    verified_only: bool | None = None,
+    source_prefix: str | None = None,
+    db_path: Path = DB_PATH,
+) -> list[dict[str, Any]]:
+    clauses = []
+    params: list[Any] = []
+    if verified_only is True:
+        clauses.append("c.verified = 1")
+    elif verified_only is False:
+        clauses.append("c.verified = 0")
+    if source_prefix:
+        clauses.append("c.source LIKE ?")
+        params.append(f"{source_prefix}%")
+
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with get_conn(db_path) as conn:
+        rows = conn.execute(
+            f"""
+            SELECT c.*, f.category AS fact_category, f.title AS fact_title, f.content AS fact_content, f.confidence AS fact_confidence
+            FROM chunks c
+            LEFT JOIN facts f ON c.fact_id = f.id
+            {where}
+            """,
+            params,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def list_facts_without_embeddings(db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    with get_conn(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT f.* FROM facts f
+            LEFT JOIN chunks c ON f.id = c.fact_id
+            WHERE c.id IS NULL OR c.embedding_blob IS NULL OR c.embedding_dim = 0
+            """
+        ).fetchall()
+    return [row_to_fact(r) for r in rows]
+
+
 def get_kb_stats(db_path: Path = DB_PATH) -> dict[str, int]:
     with get_conn(db_path) as conn:
         facts_total = conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0]

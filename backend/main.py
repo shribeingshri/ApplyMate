@@ -25,9 +25,18 @@ from .db import (
     update_fact,
 )
 from .github_ingestor import ingest_github_profile
-from .models import AITestRequest, FactCreate, FactUpdate, GitHubIngestRequest
+from .models import (
+    AITestRequest,
+    ApplicationIntelligenceRequest,
+    FactCreate,
+    FactUpdate,
+    GitHubIngestRequest,
+    RAGSearchRequest,
+)
 from .ollama_client import OllamaError, check_ollama_health, generate_json
+from .rag_engine import index_fact, reindex_missing_embeddings, remove_fact_embedding, retrieve_relevant_facts
 from .resume_ingestor import ingest_resume_pdf
+from .application_intelligence import process_application_intelligence
 from .security import get_or_create_token, verify_token
 
 
@@ -115,7 +124,8 @@ async def kb_create_fact(payload: FactCreate):
         verified=payload.verified,
         confidence=payload.confidence,
     )
-    return {"fact": fact}
+    embedded = await index_fact(fact)
+    return {"fact": fact, "embedded": embedded}
 
 
 @app.patch("/api/kb/facts/{fact_id}", dependencies=[Depends(verify_token)])
@@ -129,13 +139,15 @@ async def kb_update_fact(fact_id: str, payload: FactUpdate):
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Fact not found")
-    return {"fact": updated}
+    embedded = await index_fact(updated)
+    return {"fact": updated, "embedded": embedded}
 
 
 @app.delete("/api/kb/facts/{fact_id}", dependencies=[Depends(verify_token)])
 async def kb_delete_fact(fact_id: str):
     if not delete_fact(fact_id):
         raise HTTPException(status_code=404, detail="Fact not found")
+    remove_fact_embedding(fact_id)
     return {"deleted": True, "id": fact_id}
 
 
@@ -168,7 +180,10 @@ async def ingest_resume_endpoint(file: UploadFile = File(...)):
     if len(pdf_bytes) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="PDF file exceeds 10 MB limit.")
     try:
-        return await ingest_resume_pdf(filename=file.filename, pdf_bytes=pdf_bytes)
+        res = await ingest_resume_pdf(filename=file.filename, pdf_bytes=pdf_bytes)
+        for f in res.get("facts", []):
+            await index_fact(f)
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -181,7 +196,10 @@ async def get_documents(doc_type: str | None = Query(default=None)):
 @app.post("/api/ingest/github", dependencies=[Depends(verify_token)])
 async def ingest_github_endpoint(payload: GitHubIngestRequest):
     try:
-        return await ingest_github_profile(payload.username, max_repos=payload.max_repos)
+        res = await ingest_github_profile(payload.username, max_repos=payload.max_repos)
+        for f in res.get("facts", []):
+            await index_fact(f)
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -191,3 +209,29 @@ async def ingest_github_endpoint(payload: GitHubIngestRequest):
 @app.get("/api/github/repos", dependencies=[Depends(verify_token)])
 async def get_github_repos(username: str | None = Query(default=None)):
     return {"repos": list_github_repos(username=username)}
+
+
+@app.post("/api/rag/search", dependencies=[Depends(verify_token)])
+async def rag_search_endpoint(payload: RAGSearchRequest):
+    return await retrieve_relevant_facts(
+        payload.query,
+        top_k=payload.top_k,
+        verified_only=payload.verified_only,
+        source_type=payload.source_type,
+    )
+
+
+@app.post("/api/rag/reindex", dependencies=[Depends(verify_token)])
+async def rag_reindex_endpoint():
+    return await reindex_missing_embeddings()
+
+
+@app.post("/api/ai/application-intelligence", dependencies=[Depends(verify_token)])
+async def application_intelligence_endpoint(payload: ApplicationIntelligenceRequest):
+    return await process_application_intelligence(
+        job_title=payload.job_title,
+        company=payload.company,
+        job_description=payload.job_description,
+        fields=[f.model_dump() for f in payload.fields],
+        questions=payload.questions,
+    )

@@ -42,3 +42,26 @@ class AITestRequest(BaseModel):
 class GitHubIngestRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=100)
     max_repos: int = Field(default=8, ge=1, le=30)
+
+
+class RAGSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    top_k: int = Field(default=5, ge=1, le=20)
+    verified_only: bool | None = None
+    source_type: str | None = None
+
+
+class ApplicationFieldInput(BaseModel):
+    field_id: str = Field(default="")
+    label: str = Field(..., min_length=1)
+    description: str = Field(default="")
+    field_type: str = Field(default="text")
+    context: str = Field(default="")
+
+
+class ApplicationIntelligenceRequest(BaseModel):
+    job_title: str = Field(default="")
+    company: str = Field(default="")
+    job_description: str = Field(default="")
+    fields: list[ApplicationFieldInput] = Field(default_factory=list)
+    questions: list[str] = Field(default_factory=list)
