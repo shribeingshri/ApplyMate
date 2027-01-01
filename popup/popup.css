@@ -179,6 +179,24 @@ body {
   padding: 5px 8px !important;
 }
 
+.review-meta {
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--am-text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.review-warning {
+  color: var(--am-warning);
+  font-weight: 500;
+}
+
+.review-missing {
+  color: var(--am-danger);
+}
+
 .popup-nav {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

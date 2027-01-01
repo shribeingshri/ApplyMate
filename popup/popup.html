@@ -32,6 +32,10 @@
       <div class="progress-track">
         <div id="completion-bar" class="progress-fill" style="width: 0%"></div>
       </div>
+      <div class="row-between" style="margin-top: 8px;">
+        <span class="label-sm">Local AI Backend</span>
+        <span id="backend-status-pill" class="badge badge-neutral">Checking...</span>
+      </div>
     </section>
 
     <section class="card site-card">
@@ -45,15 +49,24 @@
         <div class="stat"><strong id="stat-review">0</strong><span>Review</span></div>
       </div>
       <p id="status-banner" class="status-banner hidden"></p>
+      <div class="row-between" style="margin-top: 8px;">
+        <span class="label-sm">Local AI Backend</span>
+        <span id="backend-status-pill" class="badge badge-neutral">Checking...</span>
+      </div>
     </section>
 
     <section id="resume-select-box" class="card resume-card hidden">
       <label for="popup-resume-select" class="label-sm">Resume for this application</label>
       <select id="popup-resume-select" style="margin-top: 6px;"></select>
+      <div class="row-between" style="margin-top: 8px;">
+        <span class="label-sm">Local AI Backend</span>
+        <span id="backend-status-pill" class="badge badge-neutral">Checking...</span>
+      </div>
     </section>
 
     <div class="actions-stack">
       <button id="autofill-btn" class="btn btn-primary" disabled>Autofill Application</button>
+      <button id="local-ai-btn" class="btn btn-secondary" disabled>Ask Local AI (Draft Answers)</button>
       <button id="review-btn" class="btn btn-secondary" disabled>Review Detected Fields</button>
       <button id="rescan-btn" class="btn btn-secondary btn-sm">Re-scan Page</button>
     </div>
@@ -64,12 +77,20 @@
         <button id="fill-approved-btn" class="btn btn-primary btn-sm">Fill Approved</button>
       </div>
       <div id="review-list" class="review-list"></div>
+      <div class="row-between" style="margin-top: 8px;">
+        <span class="label-sm">Local AI Backend</span>
+        <span id="backend-status-pill" class="badge badge-neutral">Checking...</span>
+      </div>
     </section>
 
     <section class="card quick-log-card">
       <div class="row-between">
         <span class="label-sm">Submitted this application?</span>
         <button id="log-app-btn" class="btn btn-secondary btn-sm">Save to Tracker</button>
+      </div>
+      <div class="row-between" style="margin-top: 8px;">
+        <span class="label-sm">Local AI Backend</span>
+        <span id="backend-status-pill" class="badge badge-neutral">Checking...</span>
       </div>
     </section>
 

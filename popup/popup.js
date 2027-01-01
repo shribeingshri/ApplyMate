@@ -1,5 +1,5 @@
 /**
- * ApplyMate Popup Controller
+ * ApplyMate Popup Controller (Phase 8: Local AI Backend Integration)
  */
 
 import { loadAllData } from '../core/storage-manager.js';
@@ -17,14 +17,18 @@ let currentTabId = null;
 let currentUrl = '';
 let currentHostname = '';
 let currentTitle = '';
+let scannedFields = [];
+let scannedJobContext = { jobTitle: '', company: '', jobDescription: '' };
 let currentMatches = [];
 let availableResumes = [];
 let aiEnabled = false;
+let backendState = 'offline';
 
 const els = {
   profileName: document.getElementById('profile-name'),
   completionText: document.getElementById('completion-text'),
   completionBar: document.getElementById('completion-bar'),
+  backendPill: document.getElementById('backend-status-pill'),
   siteHostname: document.getElementById('site-hostname'),
   statDetected: document.getElementById('stat-detected'),
   statMatched: document.getElementById('stat-matched'),
@@ -33,6 +37,7 @@ const els = {
   resumeSelectBox: document.getElementById('resume-select-box'),
   resumeSelect: document.getElementById('popup-resume-select'),
   autofillBtn: document.getElementById('autofill-btn'),
+  localAiBtn: document.getElementById('local-ai-btn'),
   reviewBtn: document.getElementById('review-btn'),
   rescanBtn: document.getElementById('rescan-btn'),
   reviewPanel: document.getElementById('review-panel'),
@@ -50,6 +55,28 @@ function showBanner(msg, variant = 'info') {
 
 function hideBanner() {
   els.statusBanner.classList.add('hidden');
+}
+
+function setBackendStatusUI(state, label) {
+  backendState = state;
+  const clsMap = {
+    connected: 'badge-success',
+    processing: 'badge-primary',
+    auth_error: 'badge-warning',
+    offline: 'badge-danger',
+    timeout: 'badge-warning',
+    error: 'badge-danger'
+  };
+  const defaultLabels = {
+    connected: 'Connected',
+    processing: 'Processing...',
+    auth_error: 'Auth error',
+    offline: 'Backend not running',
+    timeout: 'Timed out',
+    error: 'Error'
+  };
+  els.backendPill.className = `badge ${clsMap[state] || 'badge-neutral'}`;
+  els.backendPill.textContent = label || defaultLabels[state] || state;
 }
 
 function openDashboard(section = 'overview') {
@@ -73,6 +100,7 @@ function updateStats(matches) {
 
   els.autofillBtn.disabled = matches.filter((m) => m.status === 'auto' || m.status === 'file').length === 0;
   els.reviewBtn.disabled = detected === 0;
+  els.localAiBtn.disabled = detected === 0 || backendState !== 'connected';
 }
 
 function renderReviewList(matches) {
@@ -89,6 +117,7 @@ function renderReviewList(matches) {
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
+    // AI suggestions require explicit user review/approval unless user checks them
     checkbox.checked = m.status === 'auto' || m.status === 'review';
     checkbox.dataset.fieldId = m.fieldId;
     checkbox.disabled = m.status === 'file';
@@ -102,13 +131,18 @@ function renderReviewList(matches) {
     badge.className = `badge ${
       m.status === 'auto'
         ? 'badge-success'
-        : m.status === 'review'
+        : m.status === 'review' || m.status === 'ai_suggested'
           ? 'badge-warning'
           : m.status === 'file'
             ? 'badge-primary'
             : 'badge-neutral'
     }`;
-    badge.textContent = m.status === 'file' ? 'File' : m.status === 'missing' ? 'Missing' : `${m.confidence}%`;
+    badge.textContent =
+      m.status === 'file'
+        ? 'File'
+        : m.status === 'missing' || m.status === 'insufficient_evidence'
+          ? 'Missing'
+          : `${m.confidence}%`;
 
     head.append(titleWrap, badge);
     item.appendChild(head);
@@ -119,37 +153,52 @@ function renderReviewList(matches) {
       note.textContent = 'Attach your selected resume manually in the page file picker.';
       item.appendChild(note);
     } else {
-      const input = document.createElement('input');
-      input.type = 'text';
+      const isLong = m.fieldType === 'textarea' || (m.value && m.value.length > 70);
+      const input = document.createElement(isLong ? 'textarea' : 'input');
+      if (!isLong) input.type = 'text';
+      else input.rows = 3;
       input.className = 'review-input';
       input.value = m.value || '';
-      input.placeholder = m.status === 'missing' ? `No ${m.matchedLabel || 'value'} saved` : 'Enter value to fill...';
+      input.placeholder =
+        m.missingInfo ||
+        (m.status === 'missing' ? `No ${m.matchedLabel || 'value'} saved` : 'Enter value to fill...');
       input.dataset.fieldId = m.fieldId;
+      input.addEventListener('input', () => {
+        if (input.value.trim()) checkbox.checked = true;
+      });
       item.appendChild(input);
 
-      if (aiEnabled && m.fieldType === 'textarea' && !m.value) {
-        const aiBtn = document.createElement('button');
-        aiBtn.className = 'btn btn-secondary btn-sm';
-        aiBtn.style.marginTop = '6px';
-        aiBtn.textContent = 'Draft with AI';
-        aiBtn.addEventListener('click', async () => {
-          aiBtn.disabled = true;
-          aiBtn.textContent = 'Drafting...';
-          const res = await chrome.runtime.sendMessage({
-            type: 'AI_GENERATE_ANSWER',
-            payload: { question: m.fieldLabel }
-          });
-          if (res?.ok && res.answer) {
-            input.value = res.answer;
-            checkbox.checked = true;
-          } else {
-            showBanner(res?.error || 'AI drafting failed.', 'error');
-          }
-          aiBtn.disabled = false;
-          aiBtn.textContent = 'Draft with AI';
-        });
-        item.appendChild(aiBtn);
+      // Evidence, warnings & missing info metadata
+      const meta = document.createElement('div');
+      meta.className = 'review-meta';
+      if (Array.isArray(m.supportingFacts) && m.supportingFacts.length > 0) {
+        const srcLine = document.createElement('div');
+        const sources = m.supportingFacts
+          .slice(0, 2)
+          .map((sf) => `${sf.source}${sf.verified ? ' ✓' : ' (unverified)'}`)
+          .join(', ');
+        srcLine.textContent = `Evidence: ${sources}`;
+        meta.appendChild(srcLine);
       }
+      if (Array.isArray(m.verificationWarnings) && m.verificationWarnings.length > 0) {
+        const warnLine = document.createElement('div');
+        warnLine.className = 'review-warning';
+        warnLine.textContent = `⚠ ${m.verificationWarnings[0]}`;
+        meta.appendChild(warnLine);
+      }
+      if (m.hasExistingValue) {
+        const existLine = document.createElement('div');
+        existLine.className = 'review-warning';
+        existLine.textContent = '⚠ Field already has a value; checking will overwrite it.';
+        meta.appendChild(existLine);
+      }
+      if (m.missingInfo) {
+        const missLine = document.createElement('div');
+        missLine.className = 'review-missing';
+        missLine.textContent = `Missing: ${m.missingInfo}`;
+        meta.appendChild(missLine);
+      }
+      if (meta.children.length > 0) item.appendChild(meta);
     }
 
     item.addEventListener('mouseenter', () => {
@@ -160,6 +209,16 @@ function renderReviewList(matches) {
 
     els.reviewList.appendChild(item);
   }
+}
+
+async function refreshBackendStatus() {
+  const res = await chrome.runtime.sendMessage({ type: 'BACKEND_STATUS' });
+  if (res?.ok) {
+    setBackendStatusUI('connected', 'Connected');
+  } else {
+    setBackendStatusUI(res?.state || 'offline');
+  }
+  updateStats(currentMatches);
 }
 
 async function scanActiveTab() {
@@ -177,6 +236,8 @@ async function scanActiveTab() {
   if (!currentUrl || /^(chrome|chrome-extension|edge|about):/i.test(currentUrl)) {
     els.siteHostname.textContent = 'Restricted Page';
     showBanner('ApplyMate cannot run on browser internal pages.', 'warn');
+    scannedFields = [];
+    currentMatches = [];
     updateStats([]);
     return;
   }
@@ -200,7 +261,10 @@ async function scanActiveTab() {
       return;
     }
 
-    if (!scanRes.fields || scanRes.fields.length === 0) {
+    scannedFields = scanRes.fields || [];
+    scannedJobContext = scanRes.jobContext || { jobTitle: currentTitle, company: currentHostname, jobDescription: '' };
+
+    if (scannedFields.length === 0) {
       currentMatches = [];
       updateStats([]);
       showBanner('No application form fields detected on this page.', 'warn');
@@ -209,7 +273,7 @@ async function scanActiveTab() {
 
     const matchRes = await chrome.runtime.sendMessage({
       type: 'MATCH_FIELDS',
-      payload: { fields: scanRes.fields }
+      payload: { fields: scannedFields }
     });
 
     currentMatches = matchRes?.matches || [];
@@ -225,6 +289,75 @@ async function scanActiveTab() {
   } catch (err) {
     showBanner(`Unable to access this page: ${err?.message || 'Permission required'}`, 'error');
   }
+}
+
+async function runLocalAIForRemaining() {
+  if (scannedFields.length === 0) return;
+
+  // Target fields that are manual, missing, or textarea questions
+  const targetIds = new Set(
+    currentMatches
+      .filter((m) => m.status === 'manual' || m.status === 'missing' || m.fieldType === 'textarea')
+      .map((m) => m.fieldId)
+  );
+  const targetFields = scannedFields.filter((f) => targetIds.has(f.fieldUid));
+  if (targetFields.length === 0) {
+    showBanner('All fields are already matched locally.', 'info');
+    return;
+  }
+
+  setBackendStatusUI('processing', 'Processing...');
+  els.localAiBtn.disabled = true;
+  showBanner(`Querying local AI for ${targetFields.length} field(s)...`, 'info');
+
+  const res = await chrome.runtime.sendMessage({
+    type: 'BACKEND_AI_INTELLIGENCE',
+    payload: {
+      jobTitle: scannedJobContext.jobTitle || currentTitle,
+      company: scannedJobContext.company || currentHostname,
+      jobDescription: scannedJobContext.jobDescription || '',
+      fields: targetFields
+    }
+  });
+
+  if (!res?.ok) {
+    setBackendStatusUI(res?.state || 'error');
+    showBanner(res?.error || 'Local AI request failed.', 'error');
+    updateStats(currentMatches);
+    return;
+  }
+
+  setBackendStatusUI('connected', 'Connected');
+  const aiById = new Map((res.data?.field_answers || []).map((a) => [a.field_id, a]));
+
+  currentMatches = currentMatches.map((m) => {
+    const ai = aiById.get(m.fieldId);
+    if (!ai) return m;
+    if (ai.status === 'insufficient_evidence') {
+      return {
+        ...m,
+        status: 'insufficient_evidence',
+        confidence: 0,
+        supportingFacts: ai.supporting_facts || [],
+        verificationWarnings: ai.verification_warnings || [],
+        missingInfo: ai.missing_info || 'Insufficient evidence in local knowledge base.'
+      };
+    }
+    return {
+      ...m,
+      value: ai.answer || m.value,
+      status: 'ai_suggested',
+      confidence: Math.round((ai.confidence || 0.75) * 100),
+      supportingFacts: ai.supporting_facts || [],
+      verificationWarnings: ai.verification_warnings || [],
+      missingInfo: ai.missing_info || ''
+    };
+  });
+
+  updateStats(currentMatches);
+  renderReviewList(currentMatches);
+  els.reviewPanel.classList.remove('hidden');
+  showBanner('Local AI drafts ready. Review and check answers to approve before filling.', 'info');
 }
 
 async function runAutofill(items) {
@@ -272,12 +405,9 @@ async function init() {
         els.resumeSelect.appendChild(opt);
       }
     }
-
-    if (status.completion === 0) {
-      showBanner('Your profile is empty. Open Profile Manager to add your details.', 'warn');
-    }
   }
 
+  await refreshBackendStatus();
   await scanActiveTab();
 }
 
@@ -287,6 +417,8 @@ els.autofillBtn.addEventListener('click', async () => {
     .map((m) => ({ fieldId: m.fieldId, value: m.value, overwriteExisting: false }));
   await runAutofill(items);
 });
+
+els.localAiBtn.addEventListener('click', runLocalAIForRemaining);
 
 els.reviewBtn.addEventListener('click', () => {
   els.reviewPanel.classList.toggle('hidden');
@@ -309,15 +441,18 @@ els.fillApprovedBtn.addEventListener('click', async () => {
   await runAutofill(items);
 });
 
-els.rescanBtn.addEventListener('click', scanActiveTab);
+els.rescanBtn.addEventListener('click', async () => {
+  await refreshBackendStatus();
+  await scanActiveTab();
+});
 
 els.logAppBtn.addEventListener('click', async () => {
   const resume = getSelectedResume();
   const res = await chrome.runtime.sendMessage({
     type: 'LOG_APPLICATION',
     payload: {
-      company: currentHostname || 'Unknown Company',
-      jobTitle: currentTitle || 'Job Application',
+      company: scannedJobContext.company || currentHostname || 'Unknown Company',
+      jobTitle: scannedJobContext.jobTitle || currentTitle || 'Job Application',
       jobUrl: currentUrl,
       website: currentHostname,
       resumeId: resume?.id || '',

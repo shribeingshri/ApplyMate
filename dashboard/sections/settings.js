@@ -1,6 +1,7 @@
 import { buildExportPayload, resetAllData, migrateData } from '../../core/storage-manager.js';
 import { validateImportPayload } from '../../core/validation.js';
 import { analyseJobDescription } from '../../ai/answer-generator.js';
+import { checkLocalBackendStatus } from '../../ai/local-backend-client.js';
 
 function esc(str = '') {
   return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -29,6 +30,19 @@ export function renderSettingsSection(root, ctx) {
           <label>Review Suggestion Threshold (%)</label>
           <input type="number" name="suggestThreshold" min="40" max="89" value="${prefs.suggestThreshold ?? 70}" />
         </div>
+      </div>
+
+      <h3 style="margin-top:20px;">Local AI Backend (127.0.0.1:8765)</h3>
+      <p class="muted" style="font-size:12px;margin-top:0;">
+        Connect ApplyMate to your local FastAPI + Ollama backend. Your auth token is stored in <code>backend/.applymate_token</code> and never exposed to web pages.
+      </p>
+      <div class="form-grid">
+        <div class="field-group"><label>Local Backend URL</label><input type="url" name="localBackendUrl" value="${esc(prefs.localBackendUrl || 'http://127.0.0.1:8765')}" /></div>
+        <div class="field-group"><label>Local Auth Token (X-ApplyMate-Token)</label><input type="password" name="localBackendToken" value="${esc(prefs.localBackendToken || '')}" placeholder="Paste token from backend/.applymate_token" /></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
+        <button type="button" id="test-backend-btn" class="btn btn-secondary btn-sm">Test Local Backend</button>
+        <span id="backend-test-status" class="muted" style="font-size:12px;"></span>
       </div>
 
       <h3 style="margin-top:20px;">Optional AI Integration (Disabled by Default)</h3>
@@ -86,6 +100,8 @@ export function renderSettingsSection(root, ctx) {
     ctx.data.preferences = {
       ...ctx.data.preferences,
       theme: fd.get('theme')?.toString() || 'system',
+      localBackendUrl: fd.get('localBackendUrl')?.toString().trim() || 'http://127.0.0.1:8765',
+      localBackendToken: fd.get('localBackendToken')?.toString().trim() || '',
       autoFillThreshold: Number(fd.get('autoFillThreshold') || 90),
       suggestThreshold: Number(fd.get('suggestThreshold') || 70),
       allowAI: fd.get('allowAI') === 'on',
@@ -95,6 +111,20 @@ export function renderSettingsSection(root, ctx) {
       aiApiKey: fd.get('aiApiKey')?.toString().trim() || ''
     };
     await ctx.save('Settings saved');
+  });
+
+  root.querySelector('#test-backend-btn').addEventListener('click', async () => {
+    const out = root.querySelector('#backend-test-status');
+    const urlInput = root.querySelector('[name="localBackendUrl"]').value.trim();
+    const tokenInput = root.querySelector('[name="localBackendToken"]').value.trim();
+    out.textContent = 'Checking...';
+    const res = await checkLocalBackendStatus({ localBackendUrl: urlInput, localBackendToken: tokenInput });
+    if (res.ok) {
+      const kb = res.statusData?.knowledge_base;
+      out.textContent = `Connected · ${res.statusData?.models?.primary_llm || 'LLM'} ready · ${kb?.facts_total ?? 0} facts (${kb?.facts_verified ?? 0} verified)`;
+    } else {
+      out.textContent = res.error || 'Connection failed.';
+    }
   });
 
   root.querySelector('#analyse-jd-btn').addEventListener('click', async () => {

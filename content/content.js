@@ -15,10 +15,12 @@
       if (type === 'SCAN_PAGE') {
         const detected = ns.formDetector.detectFormElements(document);
         const fields = ns.fieldAnalyser.extractFieldDescriptors(detected);
+        const jobContext = ns.fieldAnalyser.extractJobContext(document);
         ns.dynamicObserver.startObserving();
         sendResponse({
           ok: true,
           fields,
+          jobContext,
           url: global.location.href,
           hostname: global.location.hostname,
           title: document.title

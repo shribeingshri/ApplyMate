@@ -38,9 +38,16 @@
     if (type === 'search' || el.getAttribute('role') === 'searchbox') return true;
     if (el.closest('nav, [role="search"], .g-recaptcha, .h-captcha, .cf-turnstile')) return true;
 
-    // Ignore CAPTCHA-like inputs
+    // Ignore sensitive auth/payment/anti-bot fields
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    if (['current-password', 'new-password', 'one-time-code', 'cc-number', 'cc-csc', 'cc-exp', 'cc-name'].includes(ac)) {
+      return true;
+    }
+
     const sig = `${el.name || ''} ${el.id || ''} ${el.className || ''}`.toLowerCase();
-    if (/captcha|recaptcha|turnstile|honeypot/.test(sig)) return true;
+    if (/captcha|recaptcha|turnstile|honeypot|card.?number|cvv|cvc|cc.?num|iban|routing.?num|ssn|social.?security/.test(sig)) {
+      return true;
+    }
 
     return false;
   }

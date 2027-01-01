@@ -47,6 +47,25 @@
         }));
       }
 
+      let nearbyText = '';
+      const describedBy = el.getAttribute('aria-describedby');
+      if (describedBy) {
+        nearbyText = describedBy
+          .split(/\s+/)
+          .map((id) => document.getElementById(id))
+          .filter(Boolean)
+          .map((n) => cleanText(n.innerText || n.textContent))
+          .join(' ')
+          .trim();
+      }
+      if (!nearbyText) {
+        const container = el.closest('.form-group, .field, .form-field, .input-group, .mb-3');
+        const hint = container?.querySelector('small, .hint, .help-text, .field-description, .description');
+        if (hint && !hint.contains(el)) {
+          nearbyText = cleanText(hint.innerText || hint.textContent).slice(0, 200);
+        }
+      }
+
       return {
         fieldUid,
         tagName,
@@ -57,14 +76,41 @@
         ariaLabel: el.getAttribute('aria-label') || '',
         placeholder: el.getAttribute('placeholder') || '',
         autocomplete: el.getAttribute('autocomplete') || '',
+        required: Boolean(el.required || el.getAttribute('aria-required') === 'true'),
         legend: getFieldsetLegend(el),
         sectionHeading: getSectionHeading(el),
-        nearbyText: '',
+        nearbyText,
         currentValue,
         options
       };
     });
   }
 
-  ns.fieldAnalyser = { extractFieldDescriptors };
+  function extractJobContext(doc = document) {
+    const clean = ns.domUtils.cleanText;
+    const titleEl = doc.querySelector(
+      'h1, .job-title, [data-testid*="job-title"], [class*="jobTitle"], [class*="job-title"]'
+    );
+    const jobTitle = clean(titleEl?.innerText || titleEl?.textContent || doc.title || '').slice(0, 140);
+
+    const companyEl = doc.querySelector(
+      '.company-name, [data-testid*="company"], [class*="companyName"], [class*="company-name"]'
+    );
+    const ogSite = doc.querySelector('meta[property="og:site_name"]')?.getAttribute('content') || '';
+    const company = clean(companyEl?.innerText || companyEl?.textContent || ogSite || '').slice(0, 100);
+
+    const jdEl = doc.querySelector(
+      '#job-description, .job-description, [data-testid*="description"], [class*="job-description"], [class*="jobDescription"], article, main'
+    );
+    let jobDescription = '';
+    if (jdEl) {
+      const clone = jdEl.cloneNode(true);
+      clone.querySelectorAll('form, input, select, textarea, script, style, nav, footer').forEach((n) => n.remove());
+      jobDescription = clean(clone.innerText || clone.textContent || '').slice(0, 4000);
+    }
+
+    return { jobTitle, company, jobDescription };
+  }
+
+  ns.fieldAnalyser = { extractFieldDescriptors, extractJobContext };
 })(globalThis);

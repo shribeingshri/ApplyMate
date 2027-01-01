@@ -66,6 +66,9 @@ export function createDefaultPreferences() {
     autoFillThreshold: 90,
     suggestThreshold: 70,
     theme: 'system',
+    useLocalBackend: true,
+    localBackendUrl: 'http://127.0.0.1:8765',
+    localBackendToken: '',
     allowAI: false,
     aiConsentGiven: false,
     aiProvider: 'openai',
@@ -223,6 +226,7 @@ export function buildExportPayload(data, { includeApiKey = false } = {}) {
   const cloned = structuredClone(migrateData(data));
   if (!includeApiKey && cloned.preferences) {
     cloned.preferences.aiApiKey = '';
+    cloned.preferences.localBackendToken = '';
   }
   return {
     exportedBy: 'ApplyMate',

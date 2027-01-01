@@ -34,6 +34,12 @@ import {
 import { buildAnswerPrompt } from '../ai/prompt-builder.js';
 import { isAIConfigured, callLLM } from '../ai/ai-service.js';
 import { analyseJobDescriptionLocally } from '../ai/answer-generator.js';
+import {
+  checkLocalBackendStatus,
+  callApplicationIntelligence
+} from '../ai/local-backend-client.js';
+import { handleExtensionMessage } from '../background/message-handler.js';
+import { enforceTrustedStorageAccess } from '../background/service-worker.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -234,4 +240,156 @@ test('Value normaliser expands abbreviations cleanly', () => {
   assert.equal(normaliseLabel('Mobile_No.'), 'mobile number');
   assert.equal(normaliseLabel('University / College Name *'), 'university college name');
   assert.equal(normaliseLabel('dob'), 'date of birth');
+});
+
+test('Phase 8: Local backend client handles connected, offline, auth error, and loopback enforcement', async () => {
+  // Offline simulation
+  const offlineFetch = async () => {
+    throw new TypeError('fetch failed');
+  };
+  const offRes = await checkLocalBackendStatus({ localBackendToken: 'tok' }, offlineFetch);
+  assert.equal(offRes.ok, false);
+  assert.equal(offRes.state, 'offline');
+
+  // Missing token -> auth_error
+  const healthOkFetch = async (url) => {
+    if (url.endsWith('/health')) return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+    return new Response('Unauthorized', { status: 401 });
+  };
+  const noTokRes = await checkLocalBackendStatus({ localBackendToken: '' }, healthOkFetch);
+  assert.equal(noTokRes.ok, false);
+  assert.equal(noTokRes.state, 'auth_error');
+
+  // Invalid token -> auth_error
+  const badTokRes = await checkLocalBackendStatus({ localBackendToken: 'bad' }, healthOkFetch);
+  assert.equal(badTokRes.ok, false);
+  assert.equal(badTokRes.state, 'auth_error');
+
+  // Connected
+  const okFetch = async (url, init) => {
+    if (url.endsWith('/health')) return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+    if (url.endsWith('/api/status') && init.headers['X-ApplyMate-Token'] === 'good') {
+      return new Response(JSON.stringify({ backend: 'ok', knowledge_base: { facts_total: 4 } }), { status: 200 });
+    }
+    if (url.endsWith('/api/ai/application-intelligence')) {
+      return new Response(
+        JSON.stringify({
+          job_analysis: { domain: 'SWE' },
+          field_answers: [
+            { field_id: 'f1', answer: 'Built ApplyMate', status: 'answered', confidence: 0.92, uses_unverified_facts: false },
+            { field_id: 'f2', answer: '', status: 'insufficient_evidence', confidence: 0.0, missing_info: 'No clearance data' }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response('Not Found', { status: 404 });
+  };
+
+  const connRes = await checkLocalBackendStatus({ localBackendToken: 'good' }, okFetch);
+  assert.equal(connRes.ok, true);
+  assert.equal(connRes.state, 'connected');
+  assert.equal(connRes.statusData.knowledge_base.facts_total, 4);
+
+  const aiRes = await callApplicationIntelligence(
+    { job_title: 'SWE Intern', fields: [{ field_id: 'f1', label: 'Project' }] },
+    { localBackendToken: 'good' },
+    okFetch
+  );
+  assert.equal(aiRes.ok, true);
+  assert.equal(aiRes.data.field_answers[0].answer, 'Built ApplyMate');
+  assert.equal(aiRes.data.field_answers[1].status, 'insufficient_evidence');
+
+  // Non-loopback URL must be rejected
+  const remoteRes = await callApplicationIntelligence({}, { localBackendUrl: 'https://evil.example.com', localBackendToken: 'good' }, okFetch);
+  assert.equal(remoteRes.ok, false);
+  assert.equal(remoteRes.state, 'error');
+});
+
+test('Phase 8: Background message handler blocks content scripts from privileged AI/RAG endpoints & export strips token', async () => {
+  const fakeTabSender = { tab: { id: 123 }, url: 'https://example.com/apply' };
+  for (const t of ['BACKEND_AI_INTELLIGENCE', 'BACKEND_RAG_SEARCH', 'BACKEND_STATUS', 'GET_STATUS', 'MATCH_FIELDS']) {
+    const blocked = await handleExtensionMessage({ type: t, payload: {} }, fakeTabSender);
+    assert.equal(blocked.ok, false, `${t} must be blocked from sender.tab`);
+    assert.match(blocked.error, /access denied/i);
+  }
+
+  // Malformed messages & non-extension URLs must be rejected
+  const malformed = await handleExtensionMessage(null);
+  assert.equal(malformed.ok, false);
+  const badPayload = await handleExtensionMessage({ type: 'BACKEND_RAG_SEARCH', payload: ['not', 'an', 'object'] });
+  assert.equal(badPayload.ok, false);
+  const evilSender = { url: 'https://evil.example.com/page.html' };
+  const blockedEvil = await handleExtensionMessage({ type: 'BACKEND_STATUS' }, evilSender);
+  assert.equal(blockedEvil.ok, false);
+
+  const emptyRag = await handleExtensionMessage({ type: 'BACKEND_RAG_SEARCH', payload: { query: '   ' } });
+  assert.equal(emptyRag.ok, false);
+
+  const data = createDefaultData();
+  data.preferences.localBackendToken = 'super-secret-local-token';
+  const exported = buildExportPayload(data, { includeApiKey: false });
+  assert.equal(exported.data.preferences.localBackendToken, '');
+});
+
+test('Phase 8 Final: Storage access level TRUSTED_CONTEXTS isolates content scripts while preserving trusted flow', async () => {
+  let currentAccessLevel = 'TRUSTED_AND_UNTRUSTED_CONTEXTS';
+  const store = { applymate_data: { profile: { personal: { fullName: 'Shriram', email: 's@example.com' } }, preferences: { localBackendToken: 'tok_secret' } } };
+
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    storage: {
+      local: {
+        async setAccessLevel(opts) {
+          currentAccessLevel = opts.accessLevel;
+        },
+        async get(key, contextType = 'TRUSTED') {
+          if (currentAccessLevel === 'TRUSTED_CONTEXTS' && contextType === 'CONTENT_SCRIPT') {
+            throw new Error('Access to storage.local is restricted to TRUSTED_CONTEXTS');
+          }
+          return { [key]: store[key] };
+        },
+        async set(obj) {
+          Object.assign(store, obj);
+        },
+        async remove(key) {
+          delete store[key];
+        }
+      }
+    }
+  };
+
+  try {
+    const ok = await enforceTrustedStorageAccess();
+    assert.equal(ok, true);
+    assert.equal(currentAccessLevel, 'TRUSTED_CONTEXTS');
+
+    // Trusted contexts (popup, dashboard, background) can read & write
+    const loaded = await loadAllData();
+    assert.equal(loaded.profile.personal.fullName, 'Shriram');
+
+    // Content script context cannot read applymate_data or localBackendToken
+    await assert.rejects(
+      () => globalThis.chrome.storage.local.get('applymate_data', 'CONTENT_SCRIPT'),
+      /TRUSTED_CONTEXTS/
+    );
+
+    // Deterministic autofill & application tracking continue to work
+    const matchRes = await handleExtensionMessage({
+      type: 'MATCH_FIELDS',
+      payload: { fields: [{ fieldUid: 'f1', label: 'Email Address', type: 'email' }] }
+    });
+    assert.equal(matchRes.ok, true);
+    assert.equal(matchRes.matches[0].value, 's@example.com');
+    assert.equal(matchRes.matches[0].status, 'auto');
+
+    const logRes = await handleExtensionMessage({
+      type: 'LOG_APPLICATION',
+      payload: { company: 'Acme', jobTitle: 'SWE Intern', status: 'Applied' }
+    });
+    assert.equal(logRes.ok, true);
+    assert.equal(logRes.record.company, 'Acme');
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
 });
