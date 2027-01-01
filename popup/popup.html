@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApplyMate</title>
+  <link rel="stylesheet" href="../styles/common.css" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <div class="brand">
+        <img src="../assets/icons/icon-48.png" alt="ApplyMate" class="brand-icon" />
+        <div>
+          <h1>ApplyMate</h1>
+          <p class="muted subtitle">Smart Application Assistant</p>
+        </div>
+      </div>
+      <button id="open-settings-btn" class="icon-btn" title="Settings" aria-label="Open Settings">⚙</button>
+    </header>
+
+    <section class="card profile-card">
+      <div class="row-between">
+        <span class="label-sm">Profile</span>
+        <strong id="profile-name">Loading...</strong>
+      </div>
+      <div class="row-between" style="margin-top: 8px;">
+        <span class="label-sm">Completion</span>
+        <span id="completion-text" class="badge badge-primary">0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="completion-bar" class="progress-fill" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <section class="card site-card">
+      <div class="row-between">
+        <span class="label-sm">Current Website</span>
+        <span id="site-hostname" class="site-host">—</span>
+      </div>
+      <div id="scan-summary" class="scan-stats">
+        <div class="stat"><strong id="stat-detected">0</strong><span>Detected</span></div>
+        <div class="stat"><strong id="stat-matched">0</strong><span>Matched</span></div>
+        <div class="stat"><strong id="stat-review">0</strong><span>Review</span></div>
+      </div>
+      <p id="status-banner" class="status-banner hidden"></p>
+    </section>
+
+    <section id="resume-select-box" class="card resume-card hidden">
+      <label for="popup-resume-select" class="label-sm">Resume for this application</label>
+      <select id="popup-resume-select" style="margin-top: 6px;"></select>
+    </section>
+
+    <div class="actions-stack">
+      <button id="autofill-btn" class="btn btn-primary" disabled>Autofill Application</button>
+      <button id="review-btn" class="btn btn-secondary" disabled>Review Detected Fields</button>
+      <button id="rescan-btn" class="btn btn-secondary btn-sm">Re-scan Page</button>
+    </div>
+
+    <section id="review-panel" class="card review-panel hidden">
+      <div class="row-between" style="margin-bottom: 8px;">
+        <strong>Field Review</strong>
+        <button id="fill-approved-btn" class="btn btn-primary btn-sm">Fill Approved</button>
+      </div>
+      <div id="review-list" class="review-list"></div>
+    </section>
+
+    <section class="card quick-log-card">
+      <div class="row-between">
+        <span class="label-sm">Submitted this application?</span>
+        <button id="log-app-btn" class="btn btn-secondary btn-sm">Save to Tracker</button>
+      </div>
+    </section>
+
+    <nav class="popup-nav">
+      <button class="nav-link" data-section="personal">Profile Manager</button>
+      <button class="nav-link" data-section="resumes">Resume Manager</button>
+      <button class="nav-link" data-section="tracker">Application History</button>
+      <button class="nav-link" data-section="settings">Settings</button>
+    </nav>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

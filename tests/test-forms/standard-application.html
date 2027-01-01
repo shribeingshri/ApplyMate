@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ApplyMate Test — Standard Application Form</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; margin-bottom: 4px; }
+    input[type="text"], input[type="email"], input[type="tel"], input[type="url"], select, textarea { width: 100%; padding: 8px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <nav><input type="search" placeholder="Search jobs..." aria-label="Search" /></nav>
+  <h1>Software Engineering Intern Application</h1>
+  <form id="standard-app-form">
+    <fieldset>
+      <legend>Personal Information</legend>
+      <div class="field"><label for="cname">Candidate Name</label><input id="cname" name="candidate_name" type="text" /></div>
+      <div class="field"><label for="email">Email Address</label><input id="email" name="email" type="email" /></div>
+      <div class="field"><label for="mob">Mobile No.</label><input id="mob" name="mobile" type="tel" /></div>
+      <div class="field"><label for="city">Current City</label><input id="city" name="city" type="text" /></div>
+      <div class="field"><label for="country">Country</label><select id="country" name="country"><option value="">Select...</option><option value="IN">IN</option><option value="US">USA</option><option value="UK">UK</option></select></div>
+      <div class="field"><label for="gh">GitHub Profile URL</label><input id="gh" name="github" type="url" /></div>
+      <div class="field"><label for="li">LinkedIn Profile</label><input id="li" name="linkedin" type="url" /></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Education</legend>
+      <div class="field"><label for="univ">University / College Name</label><input id="univ" name="institution" type="text" /></div>
+      <div class="field"><label for="deg">Degree</label><select id="deg" name="degree"><option value="">Select...</option><option value="be">B.E.</option><option value="mtech">M.Tech</option><option value="bsc">B.Sc</option></select></div>
+      <div class="field"><label for="grad">Expected Year of Graduation</label><input id="grad" name="graduation_year" type="text" /></div>
+      <div class="field"><label for="cgpa">CGPA / Percentage</label><input id="cgpa" name="cgpa" type="text" /></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Additional</legend>
+      <div class="field"><label for="sal">Expected Salary</label><input id="sal" name="expected_salary" type="text" /></div>
+      <div class="field"><label for="skills">Technical Skills</label><input id="skills" name="skills" type="text" /></div>
+      <div class="field">
+        <span>Work Preference</span>
+        <label><input type="radio" name="work_mode" value="Remote" /> Remote</label>
+        <label><input type="radio" name="work_mode" value="Hybrid" /> Hybrid</label>
+        <label><input type="radio" name="work_mode" value="On-site" /> On-site</label>
+      </div>
+      <div class="field"><label><input type="checkbox" name="relocate" value="yes" /> Willing to relocate</label></div>
+      <div class="field"><label for="res">Upload Resume</label><input id="res" name="resume" type="file" accept=".pdf,.doc,.docx" /></div>
+      <div class="field"><label for="pw">Account Password (must be ignored)</label><input id="pw" name="password" type="password" /></div>
+    </fieldset>
+
+    <button type="submit">Submit Application</button>
+  </form>
+</body>
+</html>

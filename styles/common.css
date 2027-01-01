@@ -1,0 +1,177 @@
+:root {
+  --am-bg: #f8fafc;
+  --am-surface: #ffffff;
+  --am-surface-alt: #f1f5f9;
+  --am-border: #e2e8f0;
+  --am-text: #0f172a;
+  --am-text-muted: #64748b;
+  --am-primary: #4f46e5;
+  --am-primary-hover: #4338ca;
+  --am-primary-soft: #eef2ff;
+  --am-success: #059669;
+  --am-success-soft: #ecfdf5;
+  --am-warning: #d97706;
+  --am-warning-soft: #fffbeb;
+  --am-danger: #dc2626;
+  --am-danger-soft: #fef2f2;
+  --am-radius: 10px;
+  --am-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --am-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --am-bg: #0b1120;
+    --am-surface: #111827;
+    --am-surface-alt: #1e293b;
+    --am-border: #1f2937;
+    --am-text: #f8fafc;
+    --am-text-muted: #94a3b8;
+    --am-primary: #6366f1;
+    --am-primary-hover: #818cf8;
+    --am-primary-soft: rgba(99, 102, 241, 0.16);
+    --am-success: #34d399;
+    --am-success-soft: rgba(16, 185, 129, 0.15);
+    --am-warning: #fbbf24;
+    --am-warning-soft: rgba(245, 158, 11, 0.15);
+    --am-danger: #f87171;
+    --am-danger-soft: rgba(239, 68, 68, 0.15);
+  }
+}
+
+:root[data-theme="dark"] {
+  --am-bg: #0b1120;
+  --am-surface: #111827;
+  --am-surface-alt: #1e293b;
+  --am-border: #1f2937;
+  --am-text: #f8fafc;
+  --am-text-muted: #94a3b8;
+  --am-primary: #6366f1;
+  --am-primary-hover: #818cf8;
+  --am-primary-soft: rgba(99, 102, 241, 0.16);
+  --am-success: #34d399;
+  --am-success-soft: rgba(16, 185, 129, 0.15);
+  --am-warning: #fbbf24;
+  --am-warning-soft: rgba(245, 158, 11, 0.15);
+  --am-danger: #f87171;
+  --am-danger-soft: rgba(239, 68, 68, 0.15);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--am-font);
+  background: var(--am-bg);
+  color: var(--am-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.card {
+  background: var(--am-surface);
+  border: 1px solid var(--am-border);
+  border-radius: var(--am-radius);
+  box-shadow: var(--am-shadow);
+  padding: 16px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--am-primary);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--am-primary-hover);
+}
+
+.btn-secondary {
+  background: var(--am-surface);
+  color: var(--am-text);
+  border-color: var(--am-border);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--am-surface-alt);
+}
+
+.btn-danger {
+  background: var(--am-danger-soft);
+  color: var(--am-danger);
+  border-color: transparent;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badge-success { background: var(--am-success-soft); color: var(--am-success); }
+.badge-warning { background: var(--am-warning-soft); color: var(--am-warning); }
+.badge-danger { background: var(--am-danger-soft); color: var(--am-danger); }
+.badge-neutral { background: var(--am-surface-alt); color: var(--am-text-muted); }
+.badge-primary { background: var(--am-primary-soft); color: var(--am-primary); }
+
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+input[type="url"],
+input[type="date"],
+input[type="number"],
+input[type="password"],
+select,
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--am-border);
+  border-radius: 8px;
+  background: var(--am-surface);
+  color: var(--am-text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--am-primary);
+  outline-offset: -1px;
+}
+
+.muted {
+  color: var(--am-text-muted);
+}
+
+.hidden {
+  display: none !important;
+}

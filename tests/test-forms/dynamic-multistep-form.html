@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ApplyMate Test — Dynamic Multi-Step Form</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; }
+    .hidden { display: none; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; margin-bottom: 4px; }
+    input, textarea { width: 100%; padding: 8px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <h1>Dynamic Multi-Step Application</h1>
+  <div id="step-1">
+    <h2>Step 1: Contact</h2>
+    <div class="field"><label for="s1-name">Full Name</label><input id="s1-name" type="text" /></div>
+    <div class="field"><label for="s1-email">Personal Email</label><input id="s1-email" type="email" /></div>
+    <button type="button" id="next-btn">Next Step</button>
+  </div>
+
+  <div id="step-2" class="hidden">
+    <h2>Step 2: Experience</h2>
+    <div class="field"><label for="s2-emp">Current Employer</label><input id="s2-emp" type="text" /></div>
+    <div class="field">
+      <label><input type="checkbox" id="has-notice" /> Currently serving notice period?</label>
+    </div>
+    <div id="dynamic-container"></div>
+  </div>
+
+  <script>
+    document.getElementById('next-btn').addEventListener('click', () => {
+      document.getElementById('step-1').classList.add('hidden');
+      document.getElementById('step-2').classList.remove('hidden');
+    });
+    document.getElementById('has-notice').addEventListener('change', (e) => {
+      const container = document.getElementById('dynamic-container');
+      container.innerHTML = e.target.checked
+        ? '<div class="field"><label for="np">Notice Period</label><input id="np" type="text" /></div>'
+        : '';
+    });
+  </script>
+</body>
+</html>

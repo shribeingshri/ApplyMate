@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApplyMate Dashboard</title>
+  <link rel="stylesheet" href="../styles/common.css" />
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="../assets/icons/icon-48.png" alt="ApplyMate" class="brand-logo" />
+        <div>
+          <h2>ApplyMate</h2>
+          <span class="muted" style="font-size: 12px;">Profile &amp; Workspace</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button class="nav-item active" data-section="overview">Overview</button>
+        <button class="nav-item" data-section="personal">Personal Information</button>
+        <button class="nav-item" data-section="education">Education</button>
+        <button class="nav-item" data-section="experience">Experience</button>
+        <button class="nav-item" data-section="skills">Skills</button>
+        <button class="nav-item" data-section="projects">Projects</button>
+        <button class="nav-item" data-section="certifications">Certifications &amp; Achievements</button>
+        <button class="nav-item" data-section="resumes">Resume Manager</button>
+        <button class="nav-item" data-section="tracker">Application History</button>
+        <button class="nav-item" data-section="settings">Settings &amp; AI</button>
+        <button class="nav-item" data-section="privacy">Privacy &amp; Security</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="muted" style="font-size: 12px;">Profile Completion</div>
+        <div class="completion-row">
+          <strong id="sidebar-completion">0%</strong>
+          <span class="badge badge-primary" id="unsaved-badge" style="display:none;">Unsaved</span>
+        </div>
+        <div class="progress-track">
+          <div id="sidebar-completion-bar" class="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <h1 id="section-title">Overview</h1>
+        <div class="topbar-actions">
+          <span id="save-toast" class="save-toast hidden">Saved</span>
+        </div>
+      </header>
+
+      <div id="section-container" class="section-container"></div>
+    </main>
+  </div>
+
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>
