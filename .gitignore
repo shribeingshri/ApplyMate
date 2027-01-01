@@ -1,0 +1,10 @@
+# Python
+backend/.venv/
+backend/data/
+backend/.applymate_token
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# macOS
+.DS_Store
